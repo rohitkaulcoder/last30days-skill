@@ -21,6 +21,7 @@ from typing import Any
 
 from . import (
     amazon,
+    apify_x,
     arxiv,
     bird_x,
     bluesky,
@@ -3482,7 +3483,7 @@ def _run_supplemental_searches(
     pinned = runtime.x_search_backend
     if pinned:
         chain = [pinned] + [b for b in chain if b != pinned]
-    primary = next((b for b in chain if b in ("grok", "bird", "xquik")), None)
+    primary = next((b for b in chain if b in ("grok", "bird", "xquik", "apify")), None)
 
     # Name lane (posts naming the subject in plain text, no @-mention) is
     # grok-only for now: it needs phrase-quoting and negation operators the
@@ -3538,6 +3539,15 @@ def _run_supplemental_searches(
 
         def _about_lane(hs: list, count: int) -> tuple[list, bool]:
             return xquik.search_mentions(hs, from_date, to_date, topic=topic, count_per=count, token=xquik_token), False
+    elif primary == "apify":
+        apify_token = env.get_apify_x_token(config)
+
+        def _from_lane(hs: list, count: int, and_topic: bool = False) -> tuple[list, bool]:
+            # apify_x.search_handles doesn't support and_topic yet
+            return apify_x.search_handles(hs, topic, from_date, to_date, count_per=count, token=apify_token), False
+
+        def _about_lane(hs: list, count: int) -> tuple[list, bool]:
+            return apify_x.search_mentions(hs, from_date, to_date, topic=topic, count_per=count, token=apify_token), False
     else:
         return  # primary X backend has no handle-lane support (xai/xurl) or none configured
 
@@ -3939,6 +3949,9 @@ def _fetch_x_backend(backend, query, from_date, to_date, depth, config):
     elif backend == "xquik":
         result = xquik.search_xquik(query, from_date, to_date, depth=depth, token=env.get_xquik_token(config))
         items = xquik.parse_xquik_response(result)
+    elif backend == "apify":
+        result = apify_x.search_x(query, from_date, to_date, depth=depth, token=env.get_apify_x_token(config))
+        items = apify_x.parse_apify_response(result)
     else:
         return [], f"unknown X backend: {backend}"
     err = result.get("error") if isinstance(result, dict) else ""
