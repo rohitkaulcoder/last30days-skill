@@ -115,6 +115,31 @@ _REGISTERS = {
     # ELI5 historically changed only the agent's prose. Keep the renderer
     # descriptor identical to default and express its voice in SKILL.md.
     "eli5": _preset("eli5"),
+    # Big Depth: maximal item budgets and emphasis on the densest sources so
+    # the renderer surfaces more evidence for the model to unpack. The real
+    # depth contract (explain every source, stand-alone prose) lives in
+    # SKILL.md LAW 12 and the bigdepth synthesis guidance; this preset just
+    # makes sure enough raw evidence is in front of the model to satisfy it.
+    "bigdepth": _preset(
+        "bigdepth",
+        item_budgets={
+            "clusters": 25,
+            "best_takes": 8,
+            "top_comments": 12,
+            "hiring_signals": 15,
+        },
+        emphasis_weights={
+            "youtube": 1.30,
+            "x": 1.25,
+            "reddit": 1.20,
+            "hackernews": 1.20,
+            "github": 1.15,
+            "digg": 1.10,
+            "arxiv": 1.10,
+            "techmeme": 1.05,
+            "polymarket": 1.20,
+        },
+    ),
 }
 
 REGISTER_NAMES = tuple(_REGISTERS)

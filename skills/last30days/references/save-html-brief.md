@@ -17,6 +17,10 @@ The contract has two modes:
 ## How to fire it
 
 ```bash
+# 0. LAW 12 (STANDALONE SYNTHESIS) applies to HTML synthesis with full force:
+#    the reader may never click a link, so every cited source must be unpacked
+#    in the prose (the argument, the numbers, the mechanism, verbatim quotes).
+#    A self-contained brief is the deliverable; a bibliography is a failure.
 # 1. Write your synthesis prose VERBATIM to a temp file. The synthesis is the
 #    "What I learned:" prose label, the bold-lead-in paragraphs with their
 #    inline citations, and the "KEY PATTERNS from the research:" numbered list.
