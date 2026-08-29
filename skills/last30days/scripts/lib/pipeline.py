@@ -84,6 +84,26 @@ _DISCOVERY_GENERIC_DOMAIN_TERMS = {
     "ai", "artificial", "intelligence", "tech", "technology", "trending", "trend",
 }
 
+# AI-domain anchors: when the discovery domain is itself AI ("ai", "artificial
+# intelligence", "machine learning"), gate against the full AI vocabulary below
+# instead of the literal tokens. Model-launch stories ("Qwen 3.8 27B", "GLM-5.3",
+# "DeepSeek V4 Pro", "Muse Glimmer") are the biggest AI news of any given week
+# and almost never contain the word "ai" - the literal-token gate was dropping
+# them all and leaving only X virality.
+_AI_DOMAIN_ANCHORS = {"ai", "artificial", "intelligence", "machine"}
+# Deliberately recall-heavy (model names, labs, agent terms, compute terms).
+# False positives just enter the nomination pool where relevance + host judging
+# prune them; a missed model launch is a permanent gap.
+_AI_DOMAIN_TERMS = {
+    "ai", "llm", "llms", "agent", "agents", "agentic", "machine", "learning",
+    "deep", "model", "models", "gpt", "claude", "anthropic", "gemini",
+    "deepmind", "deepseek", "qwen", "glm", "llama", "mistral", "openai",
+    "openrouter", "hugging", "huggingface", "opus", "sonnet", "generative",
+    "generated", "neural", "transformer", "transformers", "compute",
+    "inference", "prompt", "prompting", "diffusion", "copilot", "cursor",
+    "grok", "autonomous",
+}
+
 DEPTH_SETTINGS = {
     "quick": {"per_stream_limit": 6, "pool_limit": 15, "rerank_limit": 12},
     "default": {"per_stream_limit": 12, "pool_limit": 40, "rerank_limit": 40},
@@ -408,6 +428,11 @@ def _matches_discovery_domain(domain: str, text: str) -> bool:
 
     domain_terms = terms(domain)
     anchors = domain_terms - _DISCOVERY_GENERIC_DOMAIN_TERMS
+    if not anchors and (domain_terms & _AI_DOMAIN_ANCHORS):
+        # AI domain with only generic tokens: broaden to the AI vocabulary so
+        # model launches and AI-adjacent stories that never literally say "ai"
+        # still match (see _AI_DOMAIN_TERMS).
+        anchors = _AI_DOMAIN_TERMS
     return bool((anchors or domain_terms) & terms(text))
 
 

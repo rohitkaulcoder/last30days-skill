@@ -29,6 +29,21 @@ _DISCOVERY_GENERIC_DOMAIN_TERMS: Set[str] = {
     "ai", "artificial", "intelligence", "tech", "technology", "trending", "trend",
 }
 
+# AI-domain anchors + recall-heavy AI vocabulary — must stay in sync with
+# pipeline._AI_DOMAIN_ANCHORS / _AI_DOMAIN_TERMS. Used when the discovery domain
+# is itself AI so model-launch titles ("Qwen 3.8 27B", "GLM-5.3") match without
+# literally containing the word "ai".
+_AI_DOMAIN_ANCHORS: Set[str] = {"ai", "artificial", "intelligence", "machine"}
+_AI_DOMAIN_TERMS: Set[str] = {
+    "ai", "llm", "llms", "agent", "agents", "agentic", "machine", "learning",
+    "deep", "model", "models", "gpt", "claude", "anthropic", "gemini",
+    "deepmind", "deepseek", "qwen", "glm", "llama", "mistral", "openai",
+    "openrouter", "hugging", "huggingface", "opus", "sonnet", "generative",
+    "generated", "neural", "transformer", "transformers", "compute",
+    "inference", "prompt", "prompting", "diffusion", "copilot", "cursor",
+    "grok", "autonomous",
+}
+
 # Listing sorts pulled per subreddit, by depth.
 LISTING_SORTS = {
     "quick": ["top"],
@@ -65,6 +80,8 @@ def _matches_discovery_domain(domain: str, text: str) -> bool:
 
     domain_terms = terms(domain)
     anchors = domain_terms - _DISCOVERY_GENERIC_DOMAIN_TERMS
+    if not anchors and (domain_terms & _AI_DOMAIN_ANCHORS):
+        anchors = _AI_DOMAIN_TERMS
     return bool((anchors or domain_terms) & terms(text))
 
 
