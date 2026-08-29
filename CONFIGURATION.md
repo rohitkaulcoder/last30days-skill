@@ -173,6 +173,15 @@ python3 skills/last30days/scripts/last30days.py "MCP servers" \
 
 **X on cookie-less hosts.** Bird (the free X source) scrapes X using your logged-in browser cookies (`AUTH_TOKEN`/`CT0`), which agent hosts like OpenClaw, CI, or headless runs often can't supply — and scraping carries some account risk. On those, set `XQUIK_API_KEY` (or `XAI_API_KEY`) for full, ranked X coverage from a single API key: the same engagement-based ranking, first-party authorship, and handle (from/mentions) lanes the native X source gets. `--diagnose` reports whether the key is working (and flags an unpaid key).
 
+**X search quality knobs (`LAST30DAYS_X_*`).** Keyword search and the ABOUT lane exclude replies and retweets by default, sort by `Top` instead of `Latest`, and apply an engagement floor so spam and near-zero-engagement posts never reach the corpus; the FROM lane keeps the subject's own replies (first-party relationship signals). Tune per run via env vars (also settable in `.env`):
+
+- `LAST30DAYS_X_SORT` - `Top` (default) | `Latest` | `Latest + Top`
+- `LAST30DAYS_X_MIN_FAVES` - minimum likes (default depth-based: quick 0 / default 5 / deep 10)
+- `LAST30DAYS_X_MIN_RETWEETS` - minimum reposts (default 0)
+- `LAST30DAYS_X_EXCLUDE_REPLIES` - `1` (default) excludes replies from keyword/ABOUT lanes; set `0` to include
+- `LAST30DAYS_X_EXCLUDE_RETWEETS` - `1` (default) excludes retweets
+- `LAST30DAYS_X_MAX_ITEMS` - per-query result cap override (default: quick 15 / default 30 / deep 60)
+
 **Example `.env` skeleton** (placeholders only - replace with your own values):
 
 ```bash

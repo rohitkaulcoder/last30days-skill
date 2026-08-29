@@ -575,6 +575,13 @@ def get_config(policy: ConfigLoadPolicy | None = None) -> dict[str, Any]:
         ('LAST30DAYS_YT_TRANSCRIPT_FAST_TIMEOUT', None),
         ('LAST30DAYS_YT_SEARCH_TIMEOUT', None),
         ('GITHUB_TOKEN', None),
+        # Apify X search quality knobs (read lazily from os.environ by apify_x).
+        ('LAST30DAYS_X_SORT', None),
+        ('LAST30DAYS_X_MIN_FAVES', None),
+        ('LAST30DAYS_X_MIN_RETWEETS', None),
+        ('LAST30DAYS_X_EXCLUDE_REPLIES', None),
+        ('LAST30DAYS_X_EXCLUDE_RETWEETS', None),
+        ('LAST30DAYS_X_MAX_ITEMS', None),
     ]
 
     for key, default in keys:
@@ -588,10 +595,17 @@ def get_config(policy: ConfigLoadPolicy | None = None) -> dict[str, Any]:
 
     # youtube_yt reads these tuning knobs lazily from os.environ, so values
     # loaded from .env must be exported into the current engine process.
+    # apify_x does the same for the LAST30DAYS_X_* search-quality knobs.
     for key in (
         'LAST30DAYS_YT_SUB_LANGS',
         'LAST30DAYS_YT_TRANSCRIPT_FAST_TIMEOUT',
         'LAST30DAYS_YT_SEARCH_TIMEOUT',
+        'LAST30DAYS_X_SORT',
+        'LAST30DAYS_X_MIN_FAVES',
+        'LAST30DAYS_X_MIN_RETWEETS',
+        'LAST30DAYS_X_EXCLUDE_REPLIES',
+        'LAST30DAYS_X_EXCLUDE_RETWEETS',
+        'LAST30DAYS_X_MAX_ITEMS',
     ):
         if config.get(key):
             os.environ.setdefault(key, config[key])

@@ -697,7 +697,10 @@ The magic of /last30days is Reddit comments + X posts together - and both are fr
 - `FROM_BROWSER=auto` - free. Reads your x.com login cookies live at search time (Firefox/Safari, never saved to disk).
 - `XAI_API_KEY=xxx` - no browser access needed. Get a key at api.x.ai. Best for servers.
 - `XQUIK_API_KEY=xxx` - keyless-style X via Xquik.
+- `APIFY_API_TOKEN=xxx` - X via the Apify `apidojo/tweet-scraper` actor (usage-billed at console.apify.com; no X credential read locally). Runs the same keyword + FROM/ABOUT lanes as the other key backends.
 - `AUTH_TOKEN=xxx` + `CT0=xxx` - paste your X cookies manually (x.com → F12 → Application → Cookies).
+
+X search quality is tuned by default (English only, replies/retweets excluded from keyword + ABOUT lanes, sorted by Top, engagement-floored) and overridable via `LAST30DAYS_X_SORT`, `LAST30DAYS_X_MIN_FAVES`, `LAST30DAYS_X_MIN_RETWEETS`, `LAST30DAYS_X_EXCLUDE_REPLIES`, `LAST30DAYS_X_EXCLUDE_RETWEETS`, and `LAST30DAYS_X_MAX_ITEMS` (see CONFIGURATION.md).
 
 **Reddit (free, works out of the box):**
 - Free keyless discovery (RSS + shreddit listings) gives threads + top comments with upvote counts. No setup required.

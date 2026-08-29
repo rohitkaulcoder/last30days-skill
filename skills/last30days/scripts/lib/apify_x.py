@@ -10,6 +10,7 @@ credential is ever read locally; the token only authenticates to Apify.
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -22,9 +23,9 @@ _probe_cache: tuple = ("unset", "")
 
 # Depth configurations: number of results to request per query
 DEPTH_CONFIG = {
-    "quick": {"limit": 10, "queries": 1},
-    "default": {"limit": 20, "queries": 2},
-    "deep": {"limit": 40, "queries": 3},
+    "quick": {"limit": 15, "queries": 1},
+    "default": {"limit": 30, "queries": 2},
+    "deep": {"limit": 60, "queries": 3},
 }
 
 # apidojo/tweet-scraper is the most widely used X scraping actor on Apify.
@@ -47,6 +48,52 @@ _HTTP_TIMEOUT = {depth: wait + 30 for depth, wait in _RUN_WAIT.items()}
 
 def _log(msg: str):
     log.source_log("Apify", msg, tty_only=False)
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name, "").strip().lower()
+    if not raw:
+        return default
+    return raw in ("1", "true", "yes", "on")
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _search_quality(depth: str) -> Dict[str, Any]:
+    """X search quality knobs for the Apify actor.
+
+    The apidojo/tweet-scraper actor ignores a bare ``lang`` input - language
+    filtering only works through the ``tweetLanguage`` field and the ``lang:en``
+    search operator. ``sort`` defaults to Top (the actor docs recommend it for
+    result quality over Latest), and ``minimumFavorites`` / ``minimumRetweets``
+    gate out spam and near-zero-engagement noise. Reply/retweet exclusion rides
+    on the Twitter search operators ``-filter:replies`` / ``-filter:retweets``.
+
+    All knobs are overridable via LAST30DAYS_X_* env vars (exported into
+    os.environ by env.py when set in .env).
+    """
+    sort = (os.environ.get("LAST30DAYS_X_SORT") or "Top").strip().title()
+    if sort not in ("Top", "Latest", "Latest + Top"):
+        sort = "Top"
+    return {
+        "sort": sort,
+        "min_faves": _env_int(
+            "LAST30DAYS_X_MIN_FAVES",
+            {"quick": 0, "default": 5, "deep": 10}.get(depth, 5),
+        ),
+        "min_retweets": _env_int("LAST30DAYS_X_MIN_RETWEETS", 0),
+        "exclude_replies": _env_bool("LAST30DAYS_X_EXCLUDE_REPLIES", True),
+        "exclude_retweets": _env_bool("LAST30DAYS_X_EXCLUDE_RETWEETS", True),
+        "max_items": _env_int("LAST30DAYS_X_MAX_ITEMS", 0),
+    }
 
 
 def _extract_core_subject(topic: str) -> str:
@@ -125,7 +172,7 @@ def search_x(
             query_text, cfg["limit"], from_date, to_date, token,
             label=query_text, id_prefix="AP",
             seen_ids=seen_ids, relevance_query=query_text,
-            index_offset=len(all_items),
+            index_offset=len(all_items), depth=depth,
         )
         if auth_error:
             # Auth/payment failure is fatal for the whole source — return it so
@@ -148,6 +195,9 @@ def _execute_search(
     seen_ids: set[str],
     relevance_query: str,
     index_offset: int = 0,
+    depth: str = "default",
+    exclude_replies: bool = True,
+    exclude_retweets: bool = True,
 ) -> tuple[List[Dict[str, Any]], str | None]:
     """Run one Apify sync actor run and parse its tweets.
 
@@ -158,19 +208,35 @@ def _execute_search(
     handle lanes that differs from the search query (``from:handle``).
     ``index_offset`` keeps item ids unique across multiple calls that share an
     accumulator (multi-query topic search, per-handle lanes).
+
+    Search-quality operators (``lang:en``, ``-filter:replies``,
+    ``-filter:retweets``) are appended to the query string because the actor
+    ignores a bare ``lang`` input field. ``exclude_replies`` is lane-controlled:
+    the FROM lane keeps the subject's replies (relationship signals), the
+    keyword and ABOUT lanes drop them.
     """
     _log(f"Searching: {label}")
+    quality = _search_quality(depth)
+    operators = " lang:en"
+    if exclude_replies:
+        operators += " -filter:replies"
+    if exclude_retweets:
+        operators += " -filter:retweets"
     actor_input: Dict[str, Any] = {
-        "searchTerms": [q],
-        "maxItems": limit,
+        "searchTerms": [f"{q}{operators}"],
+        "maxItems": quality["max_items"] or limit,
         "start": from_date,
         "end": to_date,
-        "sort": "Latest",
-        "lang": "en",
+        "sort": quality["sort"],
+        "tweetLanguage": "en",
         "includeSearchTerms": False,
     }
+    if quality["min_faves"]:
+        actor_input["minimumFavorites"] = quality["min_faves"]
+    if quality["min_retweets"]:
+        actor_input["minimumRetweets"] = quality["min_retweets"]
     params = {
-        "timeout": _RUN_WAIT.get("default", 180),
+        "timeout": _RUN_WAIT.get(depth, _RUN_WAIT["default"]),
         "token": token,
     }
     try:
@@ -180,7 +246,7 @@ def _execute_search(
             _SYNC_RUN_URL,
             actor_input,
             params=params,
-            timeout=_HTTP_TIMEOUT.get("default", 210),
+            timeout=_HTTP_TIMEOUT.get(depth, _HTTP_TIMEOUT["default"]),
             retries=1,
         )
     except http.HTTPError as exc:
@@ -252,6 +318,7 @@ def search_handles(
             label=f"from:{handle}", id_prefix="APF",
             seen_ids=seen_ids, relevance_query=topic,
             index_offset=len(items),
+            exclude_replies=False, exclude_retweets=True,
         )
         if auth_error:
             break  # fatal auth/payment failure — stop, keep what we have
@@ -287,6 +354,7 @@ def search_mentions(
             label=f"@{handle}", id_prefix="APA",
             seen_ids=seen_ids, relevance_query=topic,
             index_offset=len(items),
+            exclude_replies=True, exclude_retweets=True,
         )
         if auth_error:
             break
