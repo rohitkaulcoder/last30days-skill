@@ -136,6 +136,12 @@ python3 skills/last30days/scripts/last30days.py "MCP servers" \
 |---|---|---|---|
 | Local corpus | `--corpus <dir>` or `LAST30DAYS_CORPUS_DIRS` | private `.md`/`.txt`; `.pdf` when `pdftotext` is on PATH | yes (offline) |
 | Reddit (public) | none (default free keyless path). With `SCRAPECREATORS_API_KEY`: empty-only search backup by default; `LAST30DAYS_REDDIT_SC_MIN_ITEMS=<N>` backfills thin free runs; `LAST30DAYS_REDDIT_BACKEND=scrapecreators` pins SC primary with free fallback | always on; SC knobs require `SCRAPECREATORS_API_KEY` | yes |
+
+Domain discovery sweeps for broad technology domains (e.g. `--discover AI`) resolve to
+AI peer subreddits (r/artificial, r/MachineLearning, r/LocalLLaMA, r/OpenAI, r/LLMDevs,
+r/singularity, r/ChatGPT, r/technology) instead of falling back to r/all, which the
+keyless shreddit endpoint bot-gates. Arctic-shift supplements the discovery listing and
+applies a client-side score floor so only posts with real engagement enter the pool.
 | Hacker News | none | always on | yes |
 | Polymarket | none | always on | yes |
 | StockTwits | none | auto-on for ticker/crypto topics only (gated by symbol detection); never registered for non-financial topics | yes (public API, ~200 req/hr per IP) |

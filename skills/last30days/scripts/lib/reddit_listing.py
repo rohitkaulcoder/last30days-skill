@@ -306,7 +306,8 @@ def fetch_discovery_listings(
     # Deduplication ensures no redundant posts when shreddit fully succeeded.
     from . import reddit_arctic
     arctic_items = reddit_arctic.fetch_listings(
-        subreddits, depth=depth, query=query, sorts=("rising", "top")
+        subreddits, depth=depth, query=query, sorts=("rising", "top"),
+        min_score=5,
     )
     if arctic_items:
         _log(f"discovery arctic supplement: {len(arctic_items)} posts")

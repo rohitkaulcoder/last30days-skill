@@ -39,6 +39,25 @@ CACHE_MAX = 4096    # hard size bound so the in-run memo can never grow unbounde
 # posts, not lane-specific results. This is a fundamental backend constraint.
 _LISTING_DEPTH_LIMITS = {"quick": 10, "default": 25, "deep": 50}
 _LISTING_SUPPLEMENT_MULTIPLIER = 2  # fetch 2x posts when supplementing multi-sort requests
+# Proxy for r/all: arctic-shift has no "all" feed (it archives posts per real
+# subreddit), so when a caller asks for "all" we fan out across these broad,
+# high-traffic subs. Kept small so the listing deadline still bounds the work.
+_DEFAULT_ALL_SUBS = [
+    "technology",
+    "science",
+    "Futurology",
+    "worldnews",
+    "programming",
+    "MachineLearning",
+    "artificial",
+    "singularity",
+]
+# Client-side engagement floor for listing posts. Arctic-shift is recency-only
+# (sort=desc), so a raw batch is dominated by seconds-old posts with score 1.
+# Discovery callers pass min_score to keep only posts that have accumulated
+# real votes within the window.
+_MIN_LISTING_BATCH = 60       # floor for multi-sort batches so the score floor has material
+_MAX_LISTING_BATCH = 100      # arctic-shift API caps limit at 100
 # Total deadline for listing fetches to prevent unbounded stalls when many
 # subreddits are requested and arctic is slow/unreachable.
 _LISTING_DEADLINE_SECONDS = 45  # ~3 subs at 15s timeout each
@@ -165,6 +184,7 @@ def fetch_listings(
     sorts: Optional[List[str]] = None,
     timeframe: str = "month",
     limit: Optional[int] = None,
+    min_score: int = 0,
 ) -> List[Dict[str, Any]]:
     """Scored subreddit listings from the arctic-shift archive, keyless.
 
@@ -177,26 +197,46 @@ def fetch_listings(
     more posts per subreddit to partially compensate for the missing lane
     coverage — the caller's engagement ranking does the final sorting.
 
+    ``all`` is not a real subreddit in the archive, so it is expanded to
+    ``_DEFAULT_ALL_SUBS`` (a broad, high-traffic proxy for the r/all river).
+
+    ``min_score`` drops posts below the floor (client-side). Arctic's recency
+    ordering surfaces seconds-old score-1 posts; a floor like 5 keeps only
+    posts with real accumulated engagement, which is what discovery wants.
+
     Best-effort, never raises: returns ``[]`` on any failure.
     """
     if not subreddits:
         return []
     base = limit or _LISTING_DEPTH_LIMITS.get(depth, _LISTING_DEPTH_LIMITS["default"])
     # When multiple sorts were requested, fetch more posts to compensate for
-    # arctic-shift's lack of sort lanes.
-    n = base * _LISTING_SUPPLEMENT_MULTIPLIER if sorts and len(sorts) > 1 else base
+    # arctic-shift's lack of sort lanes. Bump multi-sort batches to at least
+    # _MIN_LISTING_BATCH so a client-side score floor still has material.
+    multi = bool(sorts and len(sorts) > 1)
+    n = min(_MAX_LISTING_BATCH, base * _LISTING_SUPPLEMENT_MULTIPLIER if multi else base)
+    if multi and n < _MIN_LISTING_BATCH:
+        n = min(_MAX_LISTING_BATCH, _MIN_LISTING_BATCH)
+
+    # Expand "all" into the default-sub proxy before iterating.
+    effective: List[str] = []
+    for sub in subreddits:
+        s = sub.removeprefix("r/").strip()
+        if not s:
+            continue
+        if s.lower() == "all":
+            effective.extend(_DEFAULT_ALL_SUBS)
+        else:
+            effective.append(s)
+
     out: List[Dict[str, Any]] = []
     # Process all requested subreddits with pacing and a total deadline to
     # prevent unbounded stalls when arctic is slow or unreachable.
     deadline = time.time() + _LISTING_DEADLINE_SECONDS
     fetched_count = 0
-    for sub in subreddits:
+    for sub in effective:
         if time.time() >= deadline:
             _log(f"listing deadline reached after {fetched_count} subs; skipping remaining")
             break
-        sub = sub.removeprefix("r/").strip()
-        if not sub or sub.lower() == "all":
-            continue
         if fetched_count:
             time.sleep(PACE_SECONDS)
         fetched_count += 1
@@ -221,7 +261,7 @@ def fetch_listings(
             if not isinstance(row, dict):
                 continue
             post = _normalize_listing_row(row, query)
-            if post["url"]:
+            if post["url"] and (min_score <= 0 or (post["score"] or 0) >= min_score):
                 out.append(post)
 
     seen: set = set()
