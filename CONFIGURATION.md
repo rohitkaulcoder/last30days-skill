@@ -136,6 +136,12 @@ python3 skills/last30days/scripts/last30days.py "MCP servers" \
 |---|---|---|---|
 | Local corpus | `--corpus <dir>` or `LAST30DAYS_CORPUS_DIRS` | private `.md`/`.txt`; `.pdf` when `pdftotext` is on PATH | yes (offline) |
 | Reddit (public) | none (default free keyless path). With `SCRAPECREATORS_API_KEY`: empty-only search backup by default; `LAST30DAYS_REDDIT_SC_MIN_ITEMS=<N>` backfills thin free runs; `LAST30DAYS_REDDIT_BACKEND=scrapecreators` pins SC primary with free fallback | always on; SC knobs require `SCRAPECREATORS_API_KEY` | yes |
+
+Domain discovery sweeps for broad technology domains (e.g. `--discover AI`) resolve to
+AI peer subreddits (r/artificial, r/MachineLearning, r/LocalLLaMA, r/OpenAI, r/LLMDevs,
+r/singularity, r/ChatGPT, r/technology) instead of falling back to r/all, which the
+keyless shreddit endpoint bot-gates. Arctic-shift supplements the discovery listing and
+applies a client-side score floor so only posts with real engagement enter the pool.
 | Hacker News | none | always on | yes |
 | Polymarket | none | always on | yes |
 | StockTwits | none | auto-on for ticker/crypto topics only (gated by symbol detection); never registered for non-financial topics | yes (public API, ~200 req/hr per IP) |
@@ -172,6 +178,15 @@ python3 skills/last30days/scripts/last30days.py "MCP servers" \
 **Grok CLI (opt-in backup).** Install the Grok CLI (`curl -fsSL https://x.ai/cli/install.sh | bash`) and run `grok login`, and X can work with no X account, no browser cookies, and no `XAI_API_KEY`. However, grok is **opt-in only**: a leftover `~/.grok/auth.json` must never steal the X lane. Pin `LAST30DAYS_X_BACKEND=grok` to enable it. It is not "free" in the way the cookie path is: calls draw on your Grok plan, and depth costs several calls per run because the underlying tool caps each search at 10 posts. Results are validated before use — every returned post's ID is decoded to confirm it falls inside the requested date range, because the retrieval is performed by a language model and can otherwise return confident, well-formed posts that were never searched for.
 
 **X on cookie-less hosts.** Bird (the free X source) scrapes X using your logged-in browser cookies (`AUTH_TOKEN`/`CT0`), which agent hosts like OpenClaw, CI, or headless runs often can't supply — and scraping carries some account risk. On those, set `XQUIK_API_KEY` (or `XAI_API_KEY`) for full, ranked X coverage from a single API key: the same engagement-based ranking, first-party authorship, and handle (from/mentions) lanes the native X source gets. `--diagnose` reports whether the key is working (and flags an unpaid key).
+
+**X search quality knobs (`LAST30DAYS_X_*`).** Keyword search and the ABOUT lane exclude replies and retweets by default, sort by `Top` instead of `Latest`, and apply an engagement floor so spam and near-zero-engagement posts never reach the corpus; the FROM lane keeps the subject's own replies (first-party relationship signals). Tune per run via env vars (also settable in `.env`):
+
+- `LAST30DAYS_X_SORT` - `Top` (default) | `Latest` | `Latest + Top`
+- `LAST30DAYS_X_MIN_FAVES` - minimum likes (default depth-based: quick 0 / default 5 / deep 10)
+- `LAST30DAYS_X_MIN_RETWEETS` - minimum reposts (default 0)
+- `LAST30DAYS_X_EXCLUDE_REPLIES` - `1` (default) excludes replies from keyword/ABOUT lanes; set `0` to include
+- `LAST30DAYS_X_EXCLUDE_RETWEETS` - `1` (default) excludes retweets
+- `LAST30DAYS_X_MAX_ITEMS` - per-query result cap override (default: quick 15 / default 30 / deep 60)
 
 **Example `.env` skeleton** (placeholders only - replace with your own values):
 

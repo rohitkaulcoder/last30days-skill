@@ -247,6 +247,27 @@ CATEGORY_PEERS: dict[str, _CategoryEntry] = {
             "webdev",
         ],
     },
+    # Broad technology domains — declared LAST so specific product categories
+    # (image gen, coding agents, chat models, ...) claim a topic first. The bare
+    # "ai" pattern is deliberate: a domain-level discovery sweep like "AI" (or a
+    # topic that is just "AI") otherwise falls back to r/all and gets nothing.
+    "ai_technology": {
+        "patterns": [
+            "artificial intelligence",
+            "machine learning",
+            "ai",
+        ],
+        "peer_subs": [
+            "artificial",
+            "MachineLearning",
+            "LocalLLaMA",
+            "OpenAI",
+            "LLMDevs",
+            "singularity",
+            "ChatGPT",
+            "technology",
+        ],
+    },
 }
 
 

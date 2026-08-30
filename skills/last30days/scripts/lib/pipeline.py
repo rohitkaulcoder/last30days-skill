@@ -21,6 +21,7 @@ from typing import Any
 
 from . import (
     amazon,
+    apify_x,
     arxiv,
     bird_x,
     bluesky,
@@ -81,6 +82,26 @@ from .fusion import weighted_rrf
 DISCOVERY_SOURCES = ("reddit", "hackernews", "digg", "x")
 _DISCOVERY_GENERIC_DOMAIN_TERMS = {
     "ai", "artificial", "intelligence", "tech", "technology", "trending", "trend",
+}
+
+# AI-domain anchors: when the discovery domain is itself AI ("ai", "artificial
+# intelligence", "machine learning"), gate against the full AI vocabulary below
+# instead of the literal tokens. Model-launch stories ("Qwen 3.8 27B", "GLM-5.3",
+# "DeepSeek V4 Pro", "Muse Glimmer") are the biggest AI news of any given week
+# and almost never contain the word "ai" - the literal-token gate was dropping
+# them all and leaving only X virality.
+_AI_DOMAIN_ANCHORS = {"ai", "artificial", "intelligence", "machine"}
+# Deliberately recall-heavy (model names, labs, agent terms, compute terms).
+# False positives just enter the nomination pool where relevance + host judging
+# prune them; a missed model launch is a permanent gap.
+_AI_DOMAIN_TERMS = {
+    "ai", "llm", "llms", "agent", "agents", "agentic", "machine", "learning",
+    "deep", "model", "models", "gpt", "claude", "anthropic", "gemini",
+    "deepmind", "deepseek", "qwen", "glm", "llama", "mistral", "openai",
+    "openrouter", "hugging", "huggingface", "opus", "sonnet", "generative",
+    "generated", "neural", "transformer", "transformers", "compute",
+    "inference", "prompt", "prompting", "diffusion", "copilot", "cursor",
+    "grok", "autonomous",
 }
 
 DEPTH_SETTINGS = {
@@ -407,6 +428,11 @@ def _matches_discovery_domain(domain: str, text: str) -> bool:
 
     domain_terms = terms(domain)
     anchors = domain_terms - _DISCOVERY_GENERIC_DOMAIN_TERMS
+    if not anchors and (domain_terms & _AI_DOMAIN_ANCHORS):
+        # AI domain with only generic tokens: broaden to the AI vocabulary so
+        # model launches and AI-adjacent stories that never literally say "ai"
+        # still match (see _AI_DOMAIN_TERMS).
+        anchors = _AI_DOMAIN_TERMS
     return bool((anchors or domain_terms) & terms(text))
 
 
@@ -588,6 +614,14 @@ def nominate_candidates(
                     reference_date=to_date,
                     max_days=lookback_days,
                 )
+                # Discovery sweeps rank by momentum, not by literal relevance to
+                # the domain keyword. annotate_stream sorts by local_rank_score
+                # (relevance-weighted), which buries AI-adjacent stories whose
+                # titles never say "ai" (e.g. "Hugging Face", "Qwen 3.8 27B") at
+                # the bottom of the stream - where weighted_rrf's rank-based
+                # pooling cuts them before the velocity ranking ever sees them.
+                # Re-sort by engagement so every notable story keeps its pool slot.
+                normalized.sort(key=lambda item: item.engagement_score or 0, reverse=True)
                 normalized = dedupe.dedupe_items(normalized)
                 for item in normalized:
                     item.snippet = snippet.extract_best_snippet(item, prepared)
@@ -762,7 +796,22 @@ def nominate_topic_pool(
         range_from=from_date,
         range_to=to_date,
     )
+    # Cross-source comparability: engagement scales are not comparable (X views
+    # run in the millions, HN points in the thousands), so raw velocity always
+    # crowns the noisiest source and the substantive stories of quieter feeds
+    # never reach the nomination pool. Build a per-source max velocity across
+    # the pool, then normalize each source's contribution by that max so a top
+    # story in each source competes on relative standing.
+    source_max: dict[str, float] = {}
     for candidate in candidates:
+        per_source: dict[str, float] = {}
+        for item in candidate.source_items:
+            per_source[item.source] = (
+                per_source.get(item.source, 0.0)
+                + rerank.engagement_velocity_score(item, as_of_date=to_date)
+            )
+        for src, v in per_source.items():
+            source_max[src] = max(source_max.get(src, 0.0), v)
         velocity = rerank.discovery_velocity_score(candidate.source_items, as_of_date=to_date)
         candidate.final_score = min(100.0, 12.0 * math.log1p(velocity)) if velocity else 0.0
     candidates.sort(key=lambda candidate: (-candidate.final_score, candidate.title.lower()))
@@ -776,7 +825,17 @@ def nominate_topic_pool(
             candidate = candidate_map.get(candidate_id)
             if candidate:
                 cluster_items.extend(candidate.source_items)
-        score = rerank.discovery_velocity_score(cluster_items, as_of_date=to_date)
+        per_source = {}
+        for item in cluster_items:
+            per_source[item.source] = (
+                per_source.get(item.source, 0.0)
+                + rerank.engagement_velocity_score(item, as_of_date=to_date)
+            )
+        score = 0.0
+        for src, v in per_source.items():
+            denom = source_max.get(src) or v
+            if denom > 0:
+                score += v / denom
         if score <= 0:
             continue
         ranked_clusters.append((score, cluster, cluster_items))
@@ -3482,7 +3541,7 @@ def _run_supplemental_searches(
     pinned = runtime.x_search_backend
     if pinned:
         chain = [pinned] + [b for b in chain if b != pinned]
-    primary = next((b for b in chain if b in ("grok", "bird", "xquik")), None)
+    primary = next((b for b in chain if b in ("grok", "bird", "xquik", "apify")), None)
 
     # Name lane (posts naming the subject in plain text, no @-mention) is
     # grok-only for now: it needs phrase-quoting and negation operators the
@@ -3538,6 +3597,15 @@ def _run_supplemental_searches(
 
         def _about_lane(hs: list, count: int) -> tuple[list, bool]:
             return xquik.search_mentions(hs, from_date, to_date, topic=topic, count_per=count, token=xquik_token), False
+    elif primary == "apify":
+        apify_token = env.get_apify_x_token(config)
+
+        def _from_lane(hs: list, count: int, and_topic: bool = False) -> tuple[list, bool]:
+            # apify_x.search_handles doesn't support and_topic yet
+            return apify_x.search_handles(hs, topic, from_date, to_date, count_per=count, token=apify_token), False
+
+        def _about_lane(hs: list, count: int) -> tuple[list, bool]:
+            return apify_x.search_mentions(hs, from_date, to_date, topic=topic, count_per=count, token=apify_token), False
     else:
         return  # primary X backend has no handle-lane support (xai/xurl) or none configured
 
@@ -3939,6 +4007,9 @@ def _fetch_x_backend(backend, query, from_date, to_date, depth, config):
     elif backend == "xquik":
         result = xquik.search_xquik(query, from_date, to_date, depth=depth, token=env.get_xquik_token(config))
         items = xquik.parse_xquik_response(result)
+    elif backend == "apify":
+        result = apify_x.search_x(query, from_date, to_date, depth=depth, token=env.get_apify_x_token(config))
+        items = apify_x.parse_apify_response(result)
     else:
         return [], f"unknown X backend: {backend}"
     err = result.get("error") if isinstance(result, dict) else ""

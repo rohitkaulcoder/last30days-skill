@@ -238,6 +238,22 @@ The stats footer (emoji-tree block) is engine-emitted per LAW 5 and passes throu
 
 **Self-check before ANY `--discover` Bash call:** (1) Am I on the protocol - is my first discovery command `--discover --nominate-only`? (2) Does every leg carry the SAME `--save-dir` value? (3) Are the judgments/angles files written via the mktemp XXXXXX + trap + `cat >|` + quoted-heredoc pattern (Step 1 DISCOVERY branch), never inline JSON on the command line and never wrapped in `bash -lc '...'`? If any answer is no, STOP and fix the command before invoking Bash. (The only exempt calls are the fallback one-shot after two protocol-leg failures and a scripted/cron invocation, per the Step 1 degradation rule.)
 
+**LAW 12 - STANDALONE SYNTHESIS: EXPLAIN EVERY SOURCE YOU CITE. DEPTH, NOT REFERENCE.** A last30days report must be fully usable by someone who has NOT clicked a single link. Every source you raise in the narrative - every video, thread, post, article, or study - must carry its actual content: what it claims, the mechanism, the numbers, the reasoning, and any counterpoint. Naming a source and asserting its relevance is NOT synthesis; it is a bibliography. Rule of thumb: if a reader would need to open the link to understand what the source said, the paragraph is wrong and must be rewritten.
+
+**THIN (FAILS):** "The most-watched explanation is Dwarkesh Patel's counter-thesis that compute prices could rise 10x."
+
+**DEEP (PASSES):** "Dwarkesh Patel's argument is specific: Anthropic's revenue has 10x'd year-over-year for three straight years while its compute spend only 3x'd. That gap is his evidence of lab pricing power - margins on the top models could go from 80% to 90%+, so even as token prices fall, frontier compute bills could rise 10x. The video's top comment pushes back ('growth curves are logarithmic'), so it is a live debate, not a settled claim."
+
+Concretely, for each bold-lead-in paragraph:
+- Pick the 2-4 strongest evidence items for that thread (highest score / most representative).
+- Restate the ACTUAL argument in your own words using the specifics in the evidence block: the numbers, the quote, the mechanism, the stakes. Never leave a cited source un-explained - if you raise it, unpack it.
+- Weave at least one verbatim quote from the evidence into the explanation (per LAW 9's community-voice rule).
+- A paragraph that contains no number, no verbatim quote, and no mechanism is a red flag - rewrite it before emitting.
+
+**KEY PATTERNS must be actionable, not labels.** Each numbered pattern must carry its concrete anchor: the number, the mechanism, or the quote that makes it true. "Open weights compress SOTA prices" is a label. "Qwen 3.8 27B is repeatedly called 'basically Opus locally' at a fraction of the price, driving teams to self-host instead of paying frontier APIs" is a pattern. One-line labels fail LAW 12.
+
+**Minimum substance floor (self-check before emitting):** the synthesis body must contain at least as many concrete facts (numbers, dated events, verbatim quotes, mechanisms) as bold-lead-in paragraphs. If the ratio is 1:1 or worse, you summarized instead of synthesized - regenerate with the evidence unpacked. This floor applies to the chat synthesis, to `--synthesis-file` content written for `--emit=html`, and to comparison sections alike.
+
 End of OUTPUT CONTRACT. The laws above are the contract; everything below is implementation detail.
 
 ---
@@ -681,7 +697,10 @@ The magic of /last30days is Reddit comments + X posts together - and both are fr
 - `FROM_BROWSER=auto` - free. Reads your x.com login cookies live at search time (Firefox/Safari, never saved to disk).
 - `XAI_API_KEY=xxx` - no browser access needed. Get a key at api.x.ai. Best for servers.
 - `XQUIK_API_KEY=xxx` - keyless-style X via Xquik.
+- `APIFY_API_TOKEN=xxx` - X via the Apify `apidojo/tweet-scraper` actor (usage-billed at console.apify.com; no X credential read locally). Runs the same keyword + FROM/ABOUT lanes as the other key backends.
 - `AUTH_TOKEN=xxx` + `CT0=xxx` - paste your X cookies manually (x.com → F12 → Application → Cookies).
+
+X search quality is tuned by default (English only, replies/retweets excluded from keyword + ABOUT lanes, sorted by Top, engagement-floored) and overridable via `LAST30DAYS_X_SORT`, `LAST30DAYS_X_MIN_FAVES`, `LAST30DAYS_X_MIN_RETWEETS`, `LAST30DAYS_X_EXCLUDE_REPLIES`, `LAST30DAYS_X_EXCLUDE_RETWEETS`, and `LAST30DAYS_X_MAX_ITEMS` (see CONFIGURATION.md).
 
 **Reddit (free, works out of the box):**
 - Free keyless discovery (RSS + shreddit listings) gives threads + top comments with upvote counts. No setup required.
@@ -750,7 +769,7 @@ Common patterns:
 - `TOPIC = [extracted topic]`
 - `TARGET_TOOL = [extracted tool, or "unknown" if not specified]`
 - `QUERY_TYPE = [RECOMMENDATIONS | NEWS | HOW-TO | COMPARISON | GENERAL]`
-- `REGISTER = [default | exec | dev | creator | eli5]` from an explicit `--register` argument, otherwise `LAST30DAYS_REGISTER`, otherwise `default`. A legacy `ELI5_MODE=true` config means `eli5` when no register was selected. Register words are controls, not part of TOPIC.
+- `REGISTER = [default | exec | dev | creator | eli5 | bigdepth]` from an explicit `--register` argument, otherwise `LAST30DAYS_REGISTER`, otherwise `default`. A legacy `ELI5_MODE=true` config means `eli5` when no register was selected. Register words are controls, not part of TOPIC.
 - `TOPIC_A = [first item]` (only if COMPARISON)
 - `TOPIC_B = [second item]` (only if COMPARISON)
 
@@ -1645,6 +1664,7 @@ The engine applies the selected register to evidence section order, item budgets
 - **dev** - Technical depth first. Lead with GitHub/code evidence, shipped behavior, versions, APIs, benchmarks, failure modes, and implementation tradeoffs. Prefer live repository numbers over third-party claims. Preserve uncertainty and distinguish demonstrated behavior from proposals.
 - **creator** - Lead with the sharpest audience hook, then Best Takes and high-vote community language. Bring views, likes, shares, comment velocity, and cross-platform resonance forward. End the synthesis body with 3 concrete content angles or hooks grounded in the evidence; do not invent trend claims from raw reach alone.
 - **eli5** - Use the established ELI5 guidance below. Evidence selection and renderer bytes remain equivalent to `default`; only the explanation register changes.
+- **bigdepth** - Maximal depth and stand-alone prose. LAW 12 is the floor, not the ceiling: every cited source is unpacked with its argument, mechanism, and numbers; each bold-lead-in paragraph carries at least one verbatim quote and at least one concrete figure; KEY PATTERNS are expanded from the standard numbered list into a fuller treatment when the evidence supports it. The substance floor is doubled: the synthesis must contain at least TWO concrete facts per paragraph, and no source that appears in the top evidence may be referenced without explanation. Cover the top 8-12 evidence clusters rather than the top 4-6. Preserve the required badge, bold-lead-in structure, engine footer, and invitation - depth changes content volume, not the output shape.
 
 ### Source-Specific Guidance (still applies within clusters)
 
@@ -2167,9 +2187,10 @@ Close with `I have all the links to the {N} {source list} I pulled from. Just as
 - If they ask for a **PROMPT** explicitly → Write ONE perfect prompt (see below)
 - If they say **"more fun"**, **"too serious"**, or similar → Write `FUN_LEVEL=high` to `~/.config/last30days/.env` (append, don't overwrite). Confirm: "Fun level set to high. Next run will surface more witty and viral content."
 - If they say **"less fun"**, **"too many jokes"**, or similar → Write `FUN_LEVEL=low` to `~/.config/last30days/.env`. Confirm: "Fun level set to low. Next run will focus on the news."
-- If they say **"register exec"**, **"register dev"**, **"register creator"**, or **"register default"** after a run → Re-synthesize the current research in that register immediately; do not fetch sources again and do not treat the phrase as a new topic. If they ask to keep it for future runs, append `LAST30DAYS_REGISTER={name}` to `~/.config/last30days/.env` (never overwrite the file).
+- If they say **"register exec"**, **"register dev"**, **"register creator"**, **"register bigdepth"**, or **"register default"** after a run → Re-synthesize the current research in that register immediately; do not fetch sources again and do not treat the phrase as a new topic. If they ask to keep it for future runs, append `LAST30DAYS_REGISTER={name}` to `~/.config/last30days/.env` (never overwrite the file).
+- If they say **"big depth"**, **"bigdepth"**, **"deep report"**, **"full detail"**, **"comprehensive"**, or similar → Treat it as `register bigdepth`: append `LAST30DAYS_REGISTER=bigdepth` to `~/.config/last30days/.env`, then re-synthesize the current research immediately at bigdepth (LAW 12 floor, doubled substance, cover 8-12 clusters) without fetching again. Confirm: "Big depth mode on. All future runs will unpack every source in full detail."
 - If they say **"eli5 on"**, **"eli5 mode"**, **"explain simpler"**, or similar → Treat it as `register eli5`: append `LAST30DAYS_REGISTER=eli5` to `~/.config/last30days/.env`, then re-synthesize the current research immediately using the ELI5 guidance without fetching again. Confirm: "ELI5 mode on. All future runs will explain things like you're 5."
-- If they say **"eli5 off"**, **"normal mode"**, **"full detail"**, or similar → Append `LAST30DAYS_REGISTER=default` to `~/.config/last30days/.env`. Confirm: "ELI5 mode off. Back to full detail."
+- If they say **"eli5 off"**, **"normal mode"**, **"standard mode"**, or similar → Append `LAST30DAYS_REGISTER=default` to `~/.config/last30days/.env`. Confirm: "ELI5 mode off. Back to standard detail." (Note: "full detail" now means bigdepth, not eli5 off - it re-synthesizes at maximal depth instead.)
 - If they say **"drill into 3"**, **"go deeper on cluster 3"**, **"drill into the OpenClaw API ban discussion"**, or similar after a run → invoke the engine with `python3 scripts/last30days.py --drill "<their target>"`. The engine resolves a 1-based cluster number or fuzzy title/entity description from the fresh `last-report.json` cache, re-researches only that cluster's contributing sources at deep depth, merges/dedupes the new evidence, and updates the cache so another drill can follow. Relay the rendered **Original / Deeper** brief. If the cache is absent or expired, tell them to run a normal `/last30days <topic>` research pass first.
 - If they say **"verify freshness"**, **"check whether those facts are still current"**, or ask to gate action on current claims after a run → invoke `python3 scripts/last30days.py --verify-freshness` with no topic. It loads the fresh report cache, point-refetches only supported grounded data, updates the cached verdicts, and renders the compact Freshness Verification table. For a first-pass request, translate the intent into the normal engine invocation plus `--verify-freshness`. `LAST30DAYS_VERIFY_FRESHNESS=on` makes verification the default for topic runs; it does not turn a topic-less engine invocation into an implicit cache read.
 - If they say **"mark <topic> as covered"**, **"I covered X on the podcast"**, **"we published that article"**, or similar → invoke the engine with `python3 scripts/last30days.py queue cover "<topic name>" --save-dir="${LAST30DAYS_MEMORY_DIR}"` (same `--save-dir` scoping as discovery runs - queue rows live in that directory's research.db). Covering requires the exact queued topic name; on an unknown name the engine exits 2 and points at `queue list` - relay that, run `queue list`, and offer the queued names instead of retrying with guesses.

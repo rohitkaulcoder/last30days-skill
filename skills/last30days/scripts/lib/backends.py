@@ -428,8 +428,9 @@ _X_PROBES: Dict[str, Callable[[Dict[str, Any]], BackendFinding]] = {
     "bird": _probe_bird,
     "xurl": _probe_xurl,
     "xquik": _key_probe("xquik", "XQUIK_API_KEY", "XQUIK_API_KEY (xquik.com)"),
+    "apify": _key_probe("apify", "APIFY_API_TOKEN", "APIFY_API_TOKEN (Apify tweet-scraper actor)"),
 }
-_X_PAID = {"xai", "xquik"}
+_X_PAID = {"xai", "xquik", "apify"}
 # Opt-in backends: never auto-selected; require explicit pin.
 _X_OPT_IN = set(env.X_BACKEND_OPT_IN)
 
@@ -459,6 +460,7 @@ _X_REQUIRES: Dict[str, str] = {
     "bird": "X browser cookies (AUTH_TOKEN/CT0) + node",
     "xurl": "xurl CLI installed + OAuth2 login",
     "xquik": "XQUIK_API_KEY (xquik.com)",
+    "apify": "APIFY_API_TOKEN (Apify tweet-scraper actor)",
 }
 
 DESCRIPTORS: Dict[str, ChainDescriptor] = {

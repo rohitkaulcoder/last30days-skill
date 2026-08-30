@@ -154,11 +154,11 @@ class TestDescriptorRegistry:
         d = backends.get_descriptor("x")
         assert d.mode == backends.MODE_ALTERNATIVE
         # Auto chain order: bird first, grok excluded (opt-in only).
-        assert env.X_BACKEND_ORDER == ("bird", "xai", "xurl", "xquik")
+        assert env.X_BACKEND_ORDER == ("bird", "xai", "xurl", "xquik", "apify")
         # Grok is opt-in only, not in the auto chain.
         assert env.X_BACKEND_OPT_IN == ("grok",)
         # All known backends (auto + opt-in) for pin validation.
-        assert env.X_BACKEND_KNOWN == ("bird", "xai", "xurl", "xquik", "grok")
+        assert env.X_BACKEND_KNOWN == ("bird", "xai", "xurl", "xquik", "apify", "grok")
         # Descriptor includes all backends (auto + opt-in) for doctor visibility.
         assert tuple(s.name for s in d.backends) == env.X_BACKEND_ORDER + env.X_BACKEND_OPT_IN
         # Grok is marked opt-in in the descriptor.

@@ -19,7 +19,7 @@ def _supplements_source():
 
 def test_grok_is_handle_lane_capable():
     src = _supplements_source()
-    assert '("grok", "bird", "xquik")' in src, (
+    assert '("grok", "bird", "xquik", "apify")' in src, (
         "grok supports from:/@ natively; leaving it out of the capable set "
         "silently drops all of Phase 2 for grok users, as it already does for "
         "xai and xurl"

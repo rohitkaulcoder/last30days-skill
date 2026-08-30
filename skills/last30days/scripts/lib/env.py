@@ -575,6 +575,13 @@ def get_config(policy: ConfigLoadPolicy | None = None) -> dict[str, Any]:
         ('LAST30DAYS_YT_TRANSCRIPT_FAST_TIMEOUT', None),
         ('LAST30DAYS_YT_SEARCH_TIMEOUT', None),
         ('GITHUB_TOKEN', None),
+        # Apify X search quality knobs (read lazily from os.environ by apify_x).
+        ('LAST30DAYS_X_SORT', None),
+        ('LAST30DAYS_X_MIN_FAVES', None),
+        ('LAST30DAYS_X_MIN_RETWEETS', None),
+        ('LAST30DAYS_X_EXCLUDE_REPLIES', None),
+        ('LAST30DAYS_X_EXCLUDE_RETWEETS', None),
+        ('LAST30DAYS_X_MAX_ITEMS', None),
     ]
 
     for key, default in keys:
@@ -588,10 +595,17 @@ def get_config(policy: ConfigLoadPolicy | None = None) -> dict[str, Any]:
 
     # youtube_yt reads these tuning knobs lazily from os.environ, so values
     # loaded from .env must be exported into the current engine process.
+    # apify_x does the same for the LAST30DAYS_X_* search-quality knobs.
     for key in (
         'LAST30DAYS_YT_SUB_LANGS',
         'LAST30DAYS_YT_TRANSCRIPT_FAST_TIMEOUT',
         'LAST30DAYS_YT_SEARCH_TIMEOUT',
+        'LAST30DAYS_X_SORT',
+        'LAST30DAYS_X_MIN_FAVES',
+        'LAST30DAYS_X_MIN_RETWEETS',
+        'LAST30DAYS_X_EXCLUDE_REPLIES',
+        'LAST30DAYS_X_EXCLUDE_RETWEETS',
+        'LAST30DAYS_X_MAX_ITEMS',
     ):
         if config.get(key):
             os.environ.setdefault(key, config[key])
@@ -799,7 +813,7 @@ def get_reddit_source(config: dict[str, Any]) -> str | None:
 #   xai   — xAI/Grok live search (XAI_API_KEY)
 #   xurl  — official X API v2 (xurl CLI, OAuth2)
 #   xquik — key-based REST X search (XQUIK_API_KEY)
-_X_BACKEND_ORDER = ("bird", "xai", "xurl", "xquik")
+_X_BACKEND_ORDER = ("bird", "xai", "xurl", "xquik", "apify")
 
 # Opt-in backends: never in the unpinned auto chain; require explicit pin.
 # grok is here because a leftover ~/.grok/auth.json must never steal the X
@@ -847,6 +861,8 @@ def _x_backend_available(
         return xurl_x.is_available()
     if backend == 'xquik':
         return is_xquik_available(config)
+    if backend == 'apify':
+        return is_apify_x_available(config)
     return False
 
 
@@ -1281,6 +1297,20 @@ def get_x_source_status(config: dict[str, Any], probe: bool = False) -> dict[str
     from . import grok_x as _grok_x
     grok_available = _grok_x.has_stored_auth()
 
+    # Apify X backend: key-based like xquik; probe on the live diagnose path so
+    # --diagnose reports the true state (auth failure vs configured-and-quiet)
+    # instead of false-green on mere key presence.
+    apify_x_available = is_apify_x_available(config)
+    apify_x_working: bool | None = None
+    apify_x_status = ""
+    if apify_x_available:
+        if probe:
+            from . import apify_x
+            apify_x_working = apify_x.probe_works(get_apify_x_token(config))
+            apify_x_status = apify_x.probe_reason()
+        else:
+            apify_x_status = "configured (not probed)"
+
     # Determine active source. A pin forces a single backend (R4): ANY known
     # pin is exclusive, mirroring x_backend_chain's [] semantics. Pinned
     # backend available → that source. Pinned backend unavailable → None.
@@ -1301,6 +1331,8 @@ def get_x_source_status(config: dict[str, Any], probe: bool = False) -> dict[str
             source = 'xquik' if (xquik_available and xquik_working is not False) else None
         elif pin == 'grok':
             source = 'grok' if grok_available else None
+        elif pin == 'apify':
+            source = 'apify' if (apify_x_available and apify_x_working is not False) else None
         else:
             source = None
     elif bird_status["authenticated"]:
@@ -1311,6 +1343,8 @@ def get_x_source_status(config: dict[str, Any], probe: bool = False) -> dict[str
         source = 'xurl'
     elif xquik_available and xquik_working is not False:
         source = 'xquik'
+    elif apify_x_available and apify_x_working is not False:
+        source = 'apify'
     else:
         source = None
 
@@ -1325,6 +1359,9 @@ def get_x_source_status(config: dict[str, Any], probe: bool = False) -> dict[str
         "xquik_available": xquik_available,
         "xquik_working": xquik_working,
         "xquik_status": xquik_status,
+        "apify_x_available": apify_x_available,
+        "apify_x_working": apify_x_working,
+        "apify_x_status": apify_x_status,
         "can_install_bird": bird_status["can_install"],
     }
 
@@ -1357,3 +1394,17 @@ def is_xquik_available(config: dict[str, Any]) -> bool:
 def get_xquik_token(config: dict[str, Any]) -> str:
     """Get Xquik API key."""
     return config.get('XQUIK_API_KEY') or ''
+
+
+# Apify X backend
+def is_apify_x_available(config: dict[str, Any]) -> bool:
+    """Check if the Apify X search source is available.
+
+    Requires APIFY_API_TOKEN (API token from console.apify.com).
+    """
+    return bool(config.get('APIFY_API_TOKEN'))
+
+
+def get_apify_x_token(config: dict[str, Any]) -> str:
+    """Get the Apify API token used for X search."""
+    return config.get('APIFY_API_TOKEN') or ''
