@@ -285,12 +285,25 @@ def annotate_stream(
     freshness_mode: str,
     reference_date: str | None = None,
     max_days: int = 30,
+    relevance_vocab: "set[str] | None" = None,
 ) -> list[schema.SourceItem]:
-    """Attach local scoring metadata and return items sorted by local_rank_score."""
+    """Attach local scoring metadata and return items sorted by local_rank_score.
+
+    ``relevance_vocab`` swaps the literal-token relevance computation for a
+    binary "touches the domain vocabulary" signal. Broad-domain sweeps (e.g.
+    ``--discover AI``) use this: literal overlap against "ai" gives model-launch
+    titles like "Qwen 3.8 27B" a ~0 relevance and buries them, while
+    ``relevance_vocab`` (the AI domain vocabulary) marks them relevant and keeps
+    upstream's local_rank_score ordering meaningful.
+    """
     prepared_query = ranking_query if isinstance(ranking_query, relevance.PreparedQuery) else relevance.PreparedQuery(ranking_query)
     engagement_scores = normalize([engagement_raw(item) for item in items])
     for item, eng_score in zip(items, engagement_scores, strict=True):
-        item.local_relevance = local_relevance(item, prepared_query)
+        if relevance_vocab:
+            text = "\n".join(part for part in [item.title, item.body, item.snippet] if part)
+            item.local_relevance = 1.0 if (relevance.tokenize(text) & relevance_vocab) else 0.0
+        else:
+            item.local_relevance = local_relevance(item, prepared_query)
         item.freshness = freshness(
             item,
             freshness_mode,

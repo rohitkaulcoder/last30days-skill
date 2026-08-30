@@ -436,6 +436,24 @@ def _matches_discovery_domain(domain: str, text: str) -> bool:
     return bool((anchors or domain_terms) & terms(text))
 
 
+def _ai_domain_vocab(domain: str) -> "set[str] | None":
+    """The AI domain vocabulary when ``domain`` is itself an AI domain.
+
+    Used to annotate discovery streams with meaningful relevance instead of
+    literal-token overlap (which buries "Qwen 3.8 27B"-style titles under the
+    domain "AI"). Returns ``_AI_DOMAIN_TERMS`` for AI-anchored domains
+    (ai / artificial / intelligence / machine), None otherwise.
+    """
+    domain_terms: set[str] = set()
+    for word in relevance.tokenize(domain):
+        domain_terms.add(word)
+        if len(word) > 4 and word.endswith("s") and not word.endswith("ss"):
+            domain_terms.add(word[:-1])
+    if domain_terms and (domain_terms & _AI_DOMAIN_ANCHORS):
+        return _AI_DOMAIN_TERMS
+    return None
+
+
 def _fetch_discovery_source(
     source: str,
     plan: schema.DiscoveryPlan,
@@ -607,21 +625,20 @@ def nominate_candidates(
                 # phrase so snippet extraction still works without biasing
                 # relevance toward any keyword.
                 prepared = relevance.PreparedQuery(plan.domain or "trending now")
+                # Broad-domain sweeps ("--discover AI") swap the literal-token
+                # relevance computation for a domain-vocabulary signal so
+                # model-launch titles that never say "ai" (e.g. "Hugging Face",
+                # "Qwen 3.8 27B") get meaningful relevance and keep their pool
+                # slot under upstream's local_rank_score ordering.
+                vocab = _ai_domain_vocab(plan.domain)
                 normalized = signals.annotate_stream(
                     normalized,
                     prepared,
                     "breaking",
                     reference_date=to_date,
                     max_days=lookback_days,
+                    relevance_vocab=vocab,
                 )
-                # Discovery sweeps rank by momentum, not by literal relevance to
-                # the domain keyword. annotate_stream sorts by local_rank_score
-                # (relevance-weighted), which buries AI-adjacent stories whose
-                # titles never say "ai" (e.g. "Hugging Face", "Qwen 3.8 27B") at
-                # the bottom of the stream - where weighted_rrf's rank-based
-                # pooling cuts them before the velocity ranking ever sees them.
-                # Re-sort by engagement so every notable story keeps its pool slot.
-                normalized.sort(key=lambda item: item.engagement_score or 0, reverse=True)
                 normalized = dedupe.dedupe_items(normalized)
                 for item in normalized:
                     item.snippet = snippet.extract_best_snippet(item, prepared)
@@ -796,12 +813,14 @@ def nominate_topic_pool(
         range_from=from_date,
         range_to=to_date,
     )
-    # Cross-source comparability: engagement scales are not comparable (X views
-    # run in the millions, HN points in the thousands), so raw velocity always
-    # crowns the noisiest source and the substantive stories of quieter feeds
-    # never reach the nomination pool. Build a per-source max velocity across
-    # the pool, then normalize each source's contribution by that max so a top
-    # story in each source competes on relative standing.
+    # Cross-source comparability: engagement scales are not comparable (X runs
+    # in the tens of thousands of likes, HN in the thousands of points), so a
+    # scale-preserving sum always crowns the noisiest source and buries the
+    # substantive stories of quieter feeds. Build a per-source max velocity
+    # across the pool, then normalize each source's contribution by that max so
+    # a top story in each source competes on relative standing. The final brief
+    # re-sorts by real momentum downstream, so pool-relative standing is the
+    # right semantics for nomination coverage.
     source_max: dict[str, float] = {}
     for candidate in candidates:
         per_source: dict[str, float] = {}
@@ -825,7 +844,7 @@ def nominate_topic_pool(
             candidate = candidate_map.get(candidate_id)
             if candidate:
                 cluster_items.extend(candidate.source_items)
-        per_source = {}
+        per_source: dict[str, float] = {}
         for item in cluster_items:
             per_source[item.source] = (
                 per_source.get(item.source, 0.0)
