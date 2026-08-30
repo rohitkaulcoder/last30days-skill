@@ -154,6 +154,13 @@ def fetch_discovery_listings(
 ) -> Dict[str, Any]:
     """Fetch topic-less HN front-page and best-in-window story listings."""
     limit = DISCOVERY_LIMITS.get(depth, DISCOVERY_LIMITS["default"])
+    # The window listing must surface every notable story in the range, not just
+    # the current front page + top-N. Algolia's search endpoint ranks query-less
+    # `tags=story` results by points, and caps hitsPerPage at 1000 - fetch the
+    # full top-1000 so older-in-window but high-scored stories (a security
+    # incident from three weeks ago, e.g. the Hugging Face intrusion) still reach
+    # the discovery domain gate instead of being cut by the depth limit.
+    window_limit = 1000
     from_ts = _date_to_unix(from_date)
     to_ts = _date_to_unix(to_date) + 86400
     from urllib.parse import urlencode
@@ -163,7 +170,7 @@ def fetch_discovery_listings(
         f"{ALGOLIA_SEARCH_URL}?{urlencode({
             'tags': 'story',
             'numericFilters': f'created_at_i>{from_ts},created_at_i<{to_ts}',
-            'hitsPerPage': str(limit),
+            'hitsPerPage': str(window_limit),
         })}",
     ]
     hits: list[dict[str, Any]] = []
