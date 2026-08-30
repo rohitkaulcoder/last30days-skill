@@ -788,7 +788,22 @@ def nominate_topic_pool(
         range_from=from_date,
         range_to=to_date,
     )
+    # Cross-source comparability: engagement scales are not comparable (X views
+    # run in the millions, HN points in the thousands), so raw velocity always
+    # crowns the noisiest source and the substantive stories of quieter feeds
+    # never reach the nomination pool. Build a per-source max velocity across
+    # the pool, then normalize each source's contribution by that max so a top
+    # story in each source competes on relative standing.
+    source_max: dict[str, float] = {}
     for candidate in candidates:
+        per_source: dict[str, float] = {}
+        for item in candidate.source_items:
+            per_source[item.source] = (
+                per_source.get(item.source, 0.0)
+                + rerank.engagement_velocity_score(item, as_of_date=to_date)
+            )
+        for src, v in per_source.items():
+            source_max[src] = max(source_max.get(src, 0.0), v)
         velocity = rerank.discovery_velocity_score(candidate.source_items, as_of_date=to_date)
         candidate.final_score = min(100.0, 12.0 * math.log1p(velocity)) if velocity else 0.0
     candidates.sort(key=lambda candidate: (-candidate.final_score, candidate.title.lower()))
@@ -802,7 +817,17 @@ def nominate_topic_pool(
             candidate = candidate_map.get(candidate_id)
             if candidate:
                 cluster_items.extend(candidate.source_items)
-        score = rerank.discovery_velocity_score(cluster_items, as_of_date=to_date)
+        per_source = {}
+        for item in cluster_items:
+            per_source[item.source] = (
+                per_source.get(item.source, 0.0)
+                + rerank.engagement_velocity_score(item, as_of_date=to_date)
+            )
+        score = 0.0
+        for src, v in per_source.items():
+            denom = source_max.get(src) or v
+            if denom > 0:
+                score += v / denom
         if score <= 0:
             continue
         ranked_clusters.append((score, cluster, cluster_items))
