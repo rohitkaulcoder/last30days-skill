@@ -614,6 +614,14 @@ def nominate_candidates(
                     reference_date=to_date,
                     max_days=lookback_days,
                 )
+                # Discovery sweeps rank by momentum, not by literal relevance to
+                # the domain keyword. annotate_stream sorts by local_rank_score
+                # (relevance-weighted), which buries AI-adjacent stories whose
+                # titles never say "ai" (e.g. "Hugging Face", "Qwen 3.8 27B") at
+                # the bottom of the stream - where weighted_rrf's rank-based
+                # pooling cuts them before the velocity ranking ever sees them.
+                # Re-sort by engagement so every notable story keeps its pool slot.
+                normalized.sort(key=lambda item: item.engagement_score or 0, reverse=True)
                 normalized = dedupe.dedupe_items(normalized)
                 for item in normalized:
                     item.snippet = snippet.extract_best_snippet(item, prepared)
